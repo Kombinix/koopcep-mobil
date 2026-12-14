@@ -1,0 +1,16 @@
+# Xcode projesi ios/project.yml'den üretilir
+ios/*.xcodeproj/
+ios/Config/
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+# Android derleme çıktıları ve imza anahtarları depoya girmez
+android/proje/.gradle/
+android/proje/app/build/
+android/proje/build/
+android/proje/local.properties
+*.keystore
+*.jks
+*.p8
+.DS_Store

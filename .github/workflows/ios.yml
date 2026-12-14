@@ -1,0 +1,156 @@
+name: iPhone
+# ios/ klasöründeki uygulama değişince çalışır; android/ değişiklikleri Mac derlemesi başlatmaz.
+# 1) Uygulama simülatör için derlenir. 2) App Store Connect anahtarı eklenmişse imzalanıp TestFlight'a gönderilir.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    working-directory: ios
+jobs:
+  derle:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode 26 seç
+        # App Store Connect 28 Nisan 2026'dan beri yalnızca Xcode 26 ve iOS 26 SDK ile derlenmiş sürümleri kabul ediyor.
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(python3 -c "
+          import glob, re
+          a = [p for p in glob.glob('/Applications/Xcode_26*.app') if 'beta' not in p.lower() and 'candidate' not in p.lower()]
+          a.sort(key=lambda p: [int(x) for x in re.findall(r'\d+', p.split('Xcode_')[1])])
+          print(a[-1] if a else '')")
+          if [ -z "$XC" ]; then echo "::error::Bu makinede Xcode 26 yok."; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: XcodeGen kur
+        run: brew install xcodegen
+
+      - name: Proje dosyasını üret
+        run: xcodegen generate
+
+      - name: Simülatör için derle
+        run: |
+          set -o pipefail
+          xcodebuild -project KoopCep.xcodeproj -scheme KoopCep -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/derleme.log" | tail -n 60
+          # Temsilci yöntemlerinden biri imzası tutmadığı için WebKit'e bağlanmazsa sessizce atlanır; bunu hata say.
+          if grep -E "nearly matches|does not conform" "$RUNNER_TEMP/derleme.log"; then
+            echo "::error::Bir temsilci yöntemi WebKit'in beklediği imzayla eşleşmiyor."
+            exit 1
+          fi
+
+  testflight:
+    name: TestFlight
+    needs: derle
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    env:
+      # Gizli değerler depoda durmaz: GitHub › Settings › Secrets and variables › Actions altında saklanır.
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      PAKET: com.koopcep.app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Anahtar eklenmiş mi
+        id: anahtar
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "var=hayir" >> "$GITHUB_OUTPUT"
+            echo "App Store Connect anahtarı henüz eklenmemiş; TestFlight adımı atlandı." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/anahtar"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/anahtar/AuthKey_$ASC_KEY_ID.p8"
+          if ! openssl pkey -in "$RUNNER_TEMP/anahtar/AuthKey_$ASC_KEY_ID.p8" -noout 2>/dev/null; then
+            echo "::error::ASC_KEY_P8 okunamadı. .p8 dosyasının bütün metni, BEGIN ve END satırlarıyla birlikte yapıştırılmalı."
+            exit 1
+          fi
+          echo "ASC_KEY_YOLU=$RUNNER_TEMP/anahtar/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          echo "var=evet" >> "$GITHUB_OUTPUT"
+
+      - name: Xcode 26 seç
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          XC=$(python3 -c "
+          import glob, re
+          a = [p for p in glob.glob('/Applications/Xcode_26*.app') if 'beta' not in p.lower() and 'candidate' not in p.lower()]
+          a.sort(key=lambda p: [int(x) for x in re.findall(r'\d+', p.split('Xcode_')[1])])
+          print(a[-1] if a else '')")
+          if [ -z "$XC" ]; then echo "::error::Bu makinede Xcode 26 yok."; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: App Store Connect hazırlığı
+        id: hazirlik
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q pyjwt cryptography
+          "$RUNNER_TEMP/py/bin/python" araclar/asc_hazirlik.py
+
+      - name: Proje dosyasını üret
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Arşivle
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          set -o pipefail
+          # Arşiv imzasız alınır; imza bir sonraki adımda Apple'ın bulutta tuttuğu dağıtım sertifikasıyla atılır.
+          # Böylece her çalışmada yeni sertifika üretilmez.
+          xcodebuild archive -project KoopCep.xcodeproj -scheme KoopCep -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Uygulama.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="${{ steps.hazirlik.outputs.takim }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -n 60
+
+      - name: İmzala ve gönder
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          # Uygulama kaydı App Store Connect'te açılmışsa TestFlight'a yüklenir; açılmamışsa yalnızca imzalanır.
+          HEDEF=export
+          if [ "${{ steps.hazirlik.outputs.kayit }}" = "var" ]; then HEDEF=upload; fi
+          cat > "$RUNNER_TEMP/secenek.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$HEDEF</string>
+            <key>teamID</key><string>${{ steps.hazirlik.outputs.takim }}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Uygulama.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/secenek.plist" -exportPath "$RUNNER_TEMP/cikti" \
+            -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_YOLU" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+          if [ "$HEDEF" = "upload" ]; then
+            echo "Sürüm 0.1.0 (${{ github.run_number }}) TestFlight'a gönderildi. Apple işledikten sonra TestFlight uygulamasında görünür." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Uygulama imzalandı. App Store Connect'te uygulama kaydı ($PAKET) açılınca sonraki çalışmada TestFlight'a gönderilir." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/anahtar"
