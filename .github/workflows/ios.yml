@@ -16,7 +16,8 @@ defaults:
     working-directory: ios
 jobs:
   derle:
-    runs-on: macos-15
+    # Apple işlemcili Mac'lerde (macos-15) GitHub'da kapasite sıkıntısı var; Intel makineler daha çabuk boşalıyor.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +56,8 @@ jobs:
     name: TestFlight
     needs: derle
     if: github.event_name != 'pull_request'
-    runs-on: macos-15
+    # Apple işlemcili Mac'lerde (macos-15) GitHub'da kapasite sıkıntısı var; Intel makineler daha çabuk boşalıyor.
+    runs-on: macos-15-intel
     env:
       # Gizli değerler depoda durmaz: GitHub › Settings › Secrets and variables › Actions altında saklanır.
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
