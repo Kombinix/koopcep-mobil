@@ -4,7 +4,17 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        true
+        // Bildirime dokunarak açılışta da yönlendirme yapılabilsin diye temsilci en başta atanır.
+        Bildirim.shared.baslat()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Bildirim.shared.kodGeldi(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Bildirim.shared.kodAlinamadi()
     }
 }
 

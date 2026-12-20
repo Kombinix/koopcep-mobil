@@ -25,7 +25,15 @@ Kooperatif ortaklarının telefon uygulamaları. İkisi de kooperatifin KoopCep 
 
 Gereken gizli değerler (Settings › Secrets and variables › Actions): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`. Anahtar App Store Connect › Users and Access › Integrations › Team Keys altında, **Admin** erişimiyle üretilir.
 
+### Bildirimler (Apple Push)
+
+Uygulamanın içindeki tarayıcı Web Push desteklemez; iPhone uygulaması bildirimleri Apple'ın servisiyle (APNs) alır.
+
+- Ortak, sitede **Profilim › Bu telefona bildirim › Bildirimleri aç**'a dokunur. Uygulama izin ister, Apple'dan cihaz kodunu alır ve siteye verir; site kodu ortak adına kaydeder (`/api/bildirim/iphone`). Çıkış yapınca kayıt silinir.
+- Duyuru, ödeme onayı, yeni belge, başvuru ve kredi haberleri iPhone'a düşer. Bildirime dokununca ilgili sayfa uygulamada açılır.
+- TestFlight derlemesi `aps-environment: production` yetkisiyle imzalanır; `asc_hazirlik.py` paket kimliğinde Push Notifications yeteneğini açar.
+- **Sunucuda bir kez yapılır:** Apple Developer › Certificates, Identifiers & Profiles › **Keys** › + › "Apple Push Notifications service (APNs)". İnen `.p8` dosyası ile KoopCep sitesinin ortam değişkenlerine şunlar girilir: `APNS_KEY_ID` (anahtar kimliği), `APNS_TEAM_ID` (takım kimliği), `APNS_KEY_P8` (.p8 dosyasının metni), gerekirse `APNS_BUNDLE_ID` (varsayılan `com.koopcep.app`). Bunlar girilmeden uygulamada bildirim kartı görünmez.
+
 ### Sonraki işler
 
-- Telefona bildirim: iPhone uygulamasında web bildirimi çalışmaz; Apple'ın bildirim servisi (APNs) için sunucuya ek gerekir.
 - App Store'a çıkmadan önce: gizlilik politikası adresi, ekran görüntüleri, inceleme için deneme hesabı.
