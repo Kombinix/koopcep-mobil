@@ -122,6 +122,25 @@ jobs:
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="${{ steps.hazirlik.outputs.takim }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -n 60
 
+      - name: Bildirim yetkisini ekle
+        if: steps.anahtar.outputs.var == 'evet'
+        run: |
+          # Arşiv imzasız alındığı için uygulamanın yetkileri (aps-environment) arşive geçmez ve bulut imzası da
+          # eklemez; Apple "ITMS-90078 Missing Push Notification Entitlement" der. Yetki geçici bir imzayla
+          # gömülür; asıl dağıtım imzası bir sonraki adımda atılır ve bu yetkiyi korur.
+          APP="$RUNNER_TEMP/Uygulama.xcarchive/Products/Applications/KoopCep.app"
+          cat > "$RUNNER_TEMP/yetkiler.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>aps-environment</key><string>production</string>
+          </dict>
+          </plist>
+          EOF
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/yetkiler.plist" "$APP"
+          codesign -d --entitlements - "$APP"
+
       - name: İmzala ve gönder
         if: steps.anahtar.outputs.var == 'evet'
         run: |

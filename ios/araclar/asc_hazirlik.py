@@ -108,6 +108,26 @@ def test_grubunu_hazirla(uygulama_id):
             uyar(f'{eposta} test grubuna eklenemedi ({kod}): {neden(yanit)}')
 
 
+def bildirim_yetenegini_ac(paket_id):
+    """Paket kimliğinde "Push Notifications" yeteneğini açar (iPhone bildirimleri). Hata işi durdurmaz."""
+    kod, govde = ist('GET', f'/v1/bundleIds/{paket_id}/bundleIdCapabilities?limit=50')
+    if kod != 200:
+        uyar(f'Paket yetenekleri okunamadı ({kod}): {neden(govde)}')
+        return
+    if any(y['attributes'].get('capabilityType') == 'PUSH_NOTIFICATIONS' for y in govde.get('data', [])):
+        print('Bildirim yeteneği açık.')
+        return
+    kod, govde = ist('POST', '/v1/bundleIdCapabilities', {'data': {
+        'type': 'bundleIdCapabilities',
+        'attributes': {'capabilityType': 'PUSH_NOTIFICATIONS'},
+        'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': paket_id}}},
+    }})
+    if kod in (200, 201):
+        print('Bildirim yeteneği açıldı (Push Notifications).')
+    else:
+        uyar(f'Bildirim yeteneği açılamadı ({kod}): {neden(govde)}')
+
+
 def main():
     paket = os.environ['PAKET']
 
@@ -131,6 +151,8 @@ def main():
         print('Paket kimliği kaydedildi:', paket)
     else:
         print('Paket kimliği zaten kayıtlı:', paket)
+
+    bildirim_yetenegini_ac(kayit['id'])
 
     takim = kayit['attributes'].get('seedId') or ''
     if not takim:

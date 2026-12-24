@@ -41,6 +41,8 @@ final class WebViewController: UIViewController {
         ayar.allowsInlineMediaPlayback = true
         // Site, uygulamanın içinde açıldığını bu ekten anlayabilir (ör. "Ana ekrana ekle" yönergesini gizlemek için).
         ayar.applicationNameForUserAgent = "Mobile/15E148 Safari/604.1 KoopCepiOS/\(Ayarlar.surum)"
+        // Sitedeki "Bildirimleri aç" düğmesi buradan uygulamaya ulaşır (bkz. Bildirim.swift).
+        ayar.userContentController.add(ZayifIleti(self), name: "koopcepBildirim")
 
         let web = WKWebView(frame: .zero, configuration: ayar)
         web.navigationDelegate = self
@@ -98,7 +100,34 @@ final class WebViewController: UIViewController {
             self?.temaRenginiUygula(web.themeColor)
         })
 
-        web.load(URLRequest(url: adres))
+        NotificationCenter.default.addObserver(self, selector: #selector(bildirimSayfasiniAc),
+                                               name: Bildirim.sayfaAc, object: nil)
+        web.load(URLRequest(url: bildirimAdresi() ?? adres))
+    }
+
+    // MARK: - Bildirim
+
+    /// Bildirime dokunularak gelindiyse açılacak sayfa (yalnızca kendi sitemizin bir sayfası).
+    private func bildirimAdresi() -> URL? {
+        guard let yol = Bildirim.shared.bekleyenSayfaAl(),
+              let url = URL(string: yol, relativeTo: adres)?.absoluteURL,
+              ayniSite(url) else { return nil }
+        return url
+    }
+
+    @objc private func bildirimSayfasiniAc() {
+        guard let url = bildirimAdresi() else { return }
+        hataEkrani.isHidden = true
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Sitenin isteğine yanıt: window.__koopcepBildirim({ id, izin, token, ortam })
+    private func bildirimYaniti(_ id: Int, izin: String, kod: String?) {
+        var yanit: [String: Any] = ["id": id, "izin": izin, "ortam": Bildirim.ortam]
+        yanit["token"] = kod ?? NSNull()
+        guard let veri = try? JSONSerialization.data(withJSONObject: yanit),
+              let metin = String(data: veri, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.__koopcepBildirim && window.__koopcepBildirim(\(metin))", completionHandler: nil)
     }
 
     // MARK: - Görünüm
@@ -371,5 +400,50 @@ extension WebViewController: QLPreviewControllerDataSource {
 
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
         (onizlenen ?? adres) as NSURL
+    }
+}
+
+// MARK: - Siteden gelen istekler
+
+extension WebViewController: WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "koopcepBildirim",
+              let govde = message.body as? [String: Any],
+              let islem = govde["islem"] as? String,
+              let kaynak = message.frameInfo.request.url, ayniSite(kaynak) else { return }
+        let id = (govde["id"] as? NSNumber)?.intValue ?? 0
+        switch islem {
+        case "durum":
+            Bildirim.shared.izinDurumu { [weak self] izin in
+                if izin == "verildi" && Bildirim.shared.token == nil {
+                    Bildirim.shared.kodAl { kod in self?.bildirimYaniti(id, izin: izin, kod: kod) }
+                } else {
+                    self?.bildirimYaniti(id, izin: izin, kod: Bildirim.shared.token)
+                }
+            }
+        case "ac":
+            Bildirim.shared.izinIste { [weak self] verildi in
+                guard verildi else {
+                    self?.bildirimYaniti(id, izin: "reddedildi", kod: nil)
+                    return
+                }
+                Bildirim.shared.kodAl { kod in self?.bildirimYaniti(id, izin: "verildi", kod: kod) }
+            }
+        default:
+            break
+        }
+    }
+}
+
+/// WKUserContentController ileti alıcısını güçlü tutar; ekran bellekten çıkabilsin diye araya zayıf bir aracı konur.
+private final class ZayifIleti: NSObject, WKScriptMessageHandler {
+    private weak var hedef: WKScriptMessageHandler?
+
+    init(_ hedef: WKScriptMessageHandler) {
+        self.hedef = hedef
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        hedef?.userContentController(userContentController, didReceive: message)
     }
 }

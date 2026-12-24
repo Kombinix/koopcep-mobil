@@ -24,7 +24,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         # Uygulamanın açtığı adres. Gerçek kooperatifte bu değer değişir (ör. https://ankara.koopcep.com).
-        KoopCepAdres: https://sizable-darkviolet-gnat-36.hostingersite.com
+        KoopCepAdres: https://demo.koopcep.com
         # Uygulama yalnızca standart HTTPS kullanıyor; TestFlight her sürümde ihracat sorusu sormasın.
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
@@ -40,6 +40,12 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         NSCameraUsageDescription: Belge ya da fotoğraf yüklerken kamerayı kullanabilmeniz için.
         NSPhotoLibraryAddUsageDescription: İndirdiğiniz belgeyi Fotoğraflar'a kaydedebilmeniz için.
+    # Telefona bildirim (Apple Push). Geliştirme derlemesi "development"; TestFlight derlemesinde
+    # .github/workflows/ios.yml arşive "production" değerini ekler.
+    entitlements:
+      path: KoopCep/KoopCep.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         # Paket kimliği App Store'a ilk yüklemeden sonra değiştirilemez.

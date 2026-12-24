@@ -7,7 +7,7 @@ enum Ayarlar {
            let url = URL(string: yazi) {
             return url
         }
-        return URL(string: "https://sizable-darkviolet-gnat-36.hostingersite.com")!
+        return URL(string: "https://demo.koopcep.com")!
     }()
 
     static let surum = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0"
