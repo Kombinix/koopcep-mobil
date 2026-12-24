@@ -24,7 +24,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         # Uygulamanın açtığı adres. Gerçek kooperatifte bu değer değişir (ör. https://ankara.koopcep.com).
-        KoopCepAdres: https://sizable-darkviolet-gnat-36.hostingersite.com
+        KoopCepAdres: https://demo.koopcep.com
         # Uygulama yalnızca standart HTTPS kullanıyor; TestFlight her sürümde ihracat sorusu sormasın.
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
